@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Circuit Rotate</title>
+<style>
+  :root {
+    --bg: #1a1030;
+    --panel: #2a1a4a;
+    --border: #6a3fd8;
+    --text: #fdf6ff;
+    --text-dim: #c3aef0;
+    --wire-on: #00f5a0;
+    --wire-off: #4a3a6a;
+    --source: #9d5cff;
+    --target: #ff7a1a;
+    --target-on: #00f5a0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at 20% 0%, #3a1f6e 0%, #1a1030 45%, #100a20 100%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px 60px;
+    min-height: 100vh;
+  }
+  h1 {
+    font-size: 22px;
+    font-weight: 700;
+    margin: 0 0 4px;
+    letter-spacing: 0.3px;
+    background: linear-gradient(90deg, #ff5ec4, #ffb03c, #00f5a0, #4fc3ff);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  p.tagline {
+    color: var(--text-dim);
+    font-size: 14px;
+    margin: 0 0 20px;
+  }
+  .controls {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  button {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s, transform 0.1s;
+  }
+  button:hover { border-color: var(--wire-on); transform: translateY(-1px); }
+  button.active {
+    background: linear-gradient(90deg, #ff5ec4, #ffb03c);
+    color: #2a1030;
+    border-color: transparent;
+    font-weight: 700;
+  }
+  .stats {
+    display: flex;
+    gap: 20px;
+    font-size: 13px;
+    color: var(--text-dim);
+    margin: 6px 0 18px;
+  }
+  .stats span b { color: var(--wire-on); }
+  #status {
+    min-height: 22px;
+    font-size: 14px;
+    color: var(--wire-on);
+    font-weight: 700;
+    margin-bottom: 12px;
+    text-align: center;
+  }
+  #status.lose { color: #ff5c5c; }
+  #gridWrap {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px;
+    box-shadow: 0 0 40px rgba(106, 63, 216, 0.35);
+  }
+  #grid {
+    display: grid;
+    gap: 2px;
+    background: var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .cell {
+    background: #1f1440;
+    aspect-ratio: 1;
+    cursor: pointer;
+    display: block;
+  }
+  .cell svg { display: block; width: 100%; height: 100%; }
+  .top-bar {
+    position: relative;
+    width: 100%;
+    max-width: 420px;
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: -36px;
+  }
+  #settingsBtn {
+    font-size: 16px;
+    padding: 7px 11px;
+    line-height: 1;
+  }
+  #settingsPanel {
+    position: absolute;
+    top: 40px;
+    right: 0;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px;
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    z-index: 10;
+    min-width: 130px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+  }
+  #settingsPanel.open { display: flex; }
+  #settingsPanel button { width: 100%; text-align: left; }
+  .cell.hint {
+    animation: hintPulse 0.9s ease-in-out infinite;
+  }
+  @keyframes hintPulse {
+    0%, 100% { box-shadow: 0 0 0 3px #ffd23c inset, 0 0 10px 2px rgba(255,210,60,0.75); }
+    50% { box-shadow: 0 0 0 3px #ffd23c inset, 0 0 22px 6px rgba(255,210,60,0.35); }
+  }
+  .footer-note {
+    margin-top: 22px;
+    font-size: 12px;
+    color: var(--text-dim);
+    text-align: center;
+    max-width: 380px;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <button id="settingsBtn" aria-label="Settings">⚙</button>
+  <div id="settingsPanel">
+    <button id="homeBtn">Home</button>
+    <button id="muteBtn">Sound on</button>
+  </div>
+</div>
+
+<h1>Circuit Rotate</h1>
+<p class="tagline">Rotate the tiles to route power from source to every target.</p>
+
+<div class="controls" id="levelBtns"></div>
+<div class="stats">
+  <span>Moves: <b id="moveCount">0</b>/<b id="maxMovesCount">–</b></span>
+  <span>Score: <b id="scoreCount">0</b></span>
+  <span>Best: <b id="bestCount">—</b></span>
+  <span>Total: <b id="totalCount">0</b></span>
+  <button id="resetBtn">Reset level</button>
+  <button id="hintBtn">Hint</button>
+</div>
+<div id="status"></div>
+
+<div id="gridWrap">
+  <div id="grid"></div>
+</div>
+
+<p class="footer-note">Click a tile to rotate it 90°. Purple is the source, orange is a target — it turns green once power reaches it.</p>
+
+<script>
+const WIRE_ON = getComputedStyle(document.documentElement).getPropertyValue('--wire-on').trim();
+const WIRE_OFF = getComputedStyle(document.documentElement).getPropertyValue('--wire-off').trim();
+const SRC_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--source').trim();
+const TGT_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--target').trim();
+const TGT_ON = getComputedStyle(document.documentElement).getPropertyValue('--target-on').trim();
+
+const ORDER = ["N","E","S","W"];
+const OPP = {N:"S",S:"N",E:"W",W:"E"};
+const PT = {N:[50,0],E:[100,50],S:[50,100],W:[0,50]};
+
+const SHAPES = {
+  straight: ["N","S"],
+  corner: ["N","E"],
+  tee: ["N","E","S"],
+  cross: ["N","E","S","W"]
+};
+
+function rotate(shape, rot) {
+  return SHAPES[shape].map(d => ORDER[(ORDER.indexOf(d)+rot)%4]);
+}
+
+const LEVEL_COUNT = 20;
+
+function levelConfig(i) {
+  const size = Math.min(5 + Math.floor(i/4), 9);
+  const targetCount = i < 7 ? 1 : (i < 14 ? 2 : 3);
+  const nodeCount = Math.min(size*size - 1, 10 + i*2);
+  const par = nodeCount + targetCount * 2;
+  const maxMoves = par * 2;
+  return { size, targetCount, nodeCount, maxMoves };
+}
+
+function connKey(dirs) { return dirs.slice().sort().join(''); }
+
+const SHAPE_LOOKUP = {};
+Object.keys(SHAPES).forEach(shape => {
+  for (let rot=0; rot<4; rot++) {
+    const key = connKey(rotate(shape, rot));
+    if (!SHAPE_LOOKUP[key]) SHAPE_LOOKUP[key] = shape;
+  }
+});
+
+function shuffle(arr) {
+  for (let i=arr.length-1; i>0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]] = [arr[j],arr[i]];
+  }
+  return arr;
+}
+
+function buildTree(size, nodeCount) {
+  const start = [Math.floor(Math.random()*size), Math.floor(Math.random()*size)];
+  const visited = new Set([start[0]+'_'+start[1]]);
+  const conns = {};
+  conns[start[0]+'_'+start[1]] = [];
+  const stack = [start];
+  const dirs = [
+    {dir:'N', dr:-1, dc:0}, {dir:'E', dr:0, dc:1},
+    {dir:'S', dr:1, dc:0}, {dir:'W', dr:0, dc:-1}
+  ];
+  while (stack.length && visited.size < nodeCount) {
+    const [r,c] = stack[stack.length-1];
+    const options = shuffle(dirs.slice()).filter(d => {
+      const nr=r+d.dr, nc=c+d.dc;
+      return nr>=0 && nc>=0 && nr<size && nc<size && !visited.has(nr+'_'+nc);
+    });
+    if (options.length) {
+      const d = options[0];
+      const nr=r+d.dr, nc=c+d.dc;
+      const key = nr+'_'+nc, curKey = r+'_'+c;
+      visited.add(key);
+      conns[curKey].push(d.dir);
+      conns[key] = [OPP[d.dir]];
+      stack.push([nr,nc]);
+    } else {
+      stack.pop();
+    }
+  }
+  return { visited, conns };
+}
+
+function generateLevel(size, targetCount, nodeCount) {
+  let tree, leaves;
+  for (let attempt=0; attempt<40; attempt++) {
+    tree = buildTree(size, nodeCount);
+    leaves = [...tree.visited].filter(k => tree.conns[k].length === 1);
+    if (leaves.length >= targetCount + 1) break;
+  }
+  const actualTargets = Math.min(targetCount, Math.max(1, leaves.length - 1));
+  shuffle(leaves);
+  const sourceKey = leaves[0];
+  const targetKeys = leaves.slice(1, 1+actualTargets);
+
+  const cells = Array.from({length:size}, () => Array(size).fill(null));
+  const targets = [];
+
+  tree.visited.forEach(key => {
+    const [r,c] = key.split('_').map(Number);
+    const dirs = tree.conns[key];
+    if (key === sourceKey) {
+      cells[r][c] = {type:'source', dir:dirs[0]};
+    } else if (targetKeys.includes(key)) {
+      cells[r][c] = {type:'target', dir:dirs[0]};
+      targets.push({r,c});
+    } else if (dirs.length >= 2) {
+      const shape = SHAPE_LOOKUP[connKey(dirs)];
+      cells[r][c] = {type:'tile', shape, rot:Math.floor(Math.random()*4)};
+    }
+  });
+
+  const fillShapes = Object.keys(SHAPES);
+  for (let r=0;r<size;r++) for (let c=0;c<size;c++) {
+    if (!cells[r][c]) {
+      const shape = fillShapes[Math.floor(Math.random()*fillShapes.length)];
+      cells[r][c] = {type:'tile', shape, rot:Math.floor(Math.random()*4)};
+    }
+  }
+
+  const [srcR, srcC] = sourceKey.split('_').map(Number);
+  return { size, targets, cells, treeConns: tree.conns, source: {r:srcR, c:srcC} };
+}
+
+function dirDelta(dir) {
+  return dir==='N' ? [-1,0] : dir==='S' ? [1,0] : dir==='E' ? [0,1] : [0,-1];
+}
+
+// Finds the unique path (list of "r_c" keys) from startKey to endKey through
+// the level's original spanning tree, used to power the hint system.
+function treePath(startKey, endKey) {
+  const treeConns = currentLevel.treeConns;
+  const visited = new Set([startKey]);
+  const parent = {};
+  parent[startKey] = null;
+  const queue = [startKey];
+  while (queue.length) {
+    const key = queue.shift();
+    if (key === endKey) break;
+    const dirs = treeConns[key] || [];
+    for (const dir of dirs) {
+      const [r,c] = key.split('_').map(Number);
+      const [dr,dc] = dirDelta(dir);
+      const nkey = (r+dr)+'_'+(c+dc);
+      if (!visited.has(nkey) && treeConns[nkey]) {
+        visited.add(nkey);
+        parent[nkey] = key;
+        queue.push(nkey);
+      }
+    }
+  }
+  if (!visited.has(endKey)) return null;
+  const path = [];
+  let cur = endKey;
+  while (cur !== null && cur !== undefined) {
+    path.push(cur);
+    cur = parent[cur];
+  }
+  path.reverse();
+  return path;
+}
+
+// Finds the first tile (closest to the source) along the correct path to an
+// unpowered target whose current rotation doesn't match the solution.
+function findHintCell() {
+  if (!currentLevel.source) return null;
+  const powered = computePowered();
+  const sourceKey = currentLevel.source.r + '_' + currentLevel.source.c;
+  const target = currentLevel.targets.find(t => !powered.has(t.r+'_'+t.c));
+  if (!target) return null;
+  const targetKey = target.r+'_'+target.c;
+  const path = treePath(sourceKey, targetKey);
+  if (!path) return null;
+  for (const key of path) {
+    const [r,c] = key.split('_').map(Number);
+    const cd = cells[r][c];
+    if (cd.type === 'tile') {
+      const requiredDirs = currentLevel.treeConns[key];
+      const curDirs = getConns(r,c);
+      if (connKey(curDirs) !== connKey(requiredDirs)) {
+        return {r,c};
+      }
+    }
+  }
+  return null;
+}
+
+// --- Sound ---
+let audioCtx = null;
+let soundOn = true;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playTone(freq, startDelay, duration, type, peakVol) {
+  if (!soundOn) return;
+  ensureAudio();
+  const t0 = audioCtx.currentTime + startDelay;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type || 'sine';
+  osc.frequency.setValueAtTime(freq, t0);
+  gain.gain.setValueAtTime(0, t0);
+  gain.gain.linearRampToValueAtTime(peakVol || 0.15, t0 + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start(t0);
+  osc.stop(t0 + duration + 0.02);
+}
+
+function playRotate() {
+  playTone(320 + Math.random()*40, 0, 0.08, 'square', 0.08);
+}
+
+function playWin(targetCount) {
+  const notes = [440, 554, 659, 880];
+  notes.forEach((f,i) => playTone(f, i*0.09, 0.22, 'triangle', 0.16));
+  if (targetCount > 1) playTone(1108, notes.length*0.09, 0.3, 'triangle', 0.14);
+}
+
+function playLose() {
+  const notes = [392, 349, 293, 220];
+  notes.forEach((f,i) => playTone(f, i*0.1, 0.26, 'sawtooth', 0.12));
+}
+
+const settingsBtn = document.getElementById('settingsBtn');
+const settingsPanel = document.getElementById('settingsPanel');
+
+settingsBtn.onclick = (e) => {
+  e.stopPropagation();
+  settingsPanel.classList.toggle('open');
+};
+
+document.addEventListener('click', (e) => {
+  if (settingsPanel.classList.contains('open') &&
+      !settingsPanel.contains(e.target) &&
+      e.target !== settingsBtn) {
+    settingsPanel.classList.remove('open');
+  }
+});
+
+document.getElementById('homeBtn').onclick = () => {
+  settingsPanel.classList.remove('open');
+  levelIdx = 0;
+  loadLevel();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+document.getElementById('muteBtn').onclick = (e) => {
+  soundOn = !soundOn;
+  e.target.textContent = soundOn ? 'Sound on' : 'Sound off';
+  if (soundOn) { ensureAudio(); playTone(440, 0, 0.1, 'sine', 0.1); }
+};
+
+// --- Score ---
+const SCORE_KEY = 'circuitRotateBestScores';
+let bestScores = {};
+try { bestScores = JSON.parse(localStorage.getItem(SCORE_KEY)) || {}; } catch(e) { bestScores = {}; }
+
+function totalScore() {
+  return Object.values(bestScores).reduce((a,b) => a+b, 0);
+}
+
+function saveScores() {
+  try { localStorage.setItem(SCORE_KEY, JSON.stringify(bestScores)); } catch(e) {}
+}
+
+function levelScore(poweredTargetCount, movesUsed, cfg) {
+  const pointsPerTarget = Math.round(1000 / cfg.targetCount);
+  const earned = poweredTargetCount * pointsPerTarget;
+  const par = cfg.nodeCount + cfg.targetCount * 2;
+  const penalty = Math.max(0, movesUsed - par) * 15;
+  return Math.max(0, earned - penalty);
+}
+
+let levelIdx = 0;
+let size, cells, moves, currentLevel, score;
+
+const gridEl = document.getElementById('grid');
+const statusEl = document.getElementById('status');
+const levelBtnsEl = document.getElementById('levelBtns');
+const moveCountEl = document.getElementById('moveCount');
+const maxMovesCountEl = document.getElementById('maxMovesCount');
+const scoreCountEl = document.getElementById('scoreCount');
+const bestCountEl = document.getElementById('bestCount');
+const totalCountEl = document.getElementById('totalCount');
+
+for (let i=0; i<LEVEL_COUNT; i++) {
+  const b = document.createElement('button');
+  b.textContent = 'Level ' + (i+1);
+  b.dataset.idx = i;
+  b.onclick = () => { levelIdx = i; loadLevel(); };
+  levelBtnsEl.appendChild(b);
+}
+document.getElementById('resetBtn').onclick = loadLevel;
+
+const hintBtn = document.getElementById('hintBtn');
+let hintTimeout = null;
+
+function clearHint() {
+  const prev = gridEl.querySelector('.cell.hint');
+  if (prev) prev.classList.remove('hint');
+  if (hintTimeout) { clearTimeout(hintTimeout); hintTimeout = null; }
+}
+
+hintBtn.onclick = () => {
+  if (wonThisLevel) {
+    statusEl.classList.remove('lose');
+    statusEl.textContent = 'This level is already solved!';
+    return;
+  }
+  clearHint();
+  const hint = findHintCell();
+  if (!hint) {
+    statusEl.classList.remove('lose');
+    statusEl.textContent = "Everything's lined up right — keep going!";
+    return;
+  }
+  const cellEl = gridEl.querySelector(`.cell[data-r="${hint.r}"][data-c="${hint.c}"]`);
+  if (cellEl) {
+    cellEl.classList.add('hint');
+    hintTimeout = setTimeout(() => cellEl.classList.remove('hint'), 2500);
+  }
+  statusEl.classList.remove('lose');
+  statusEl.textContent = 'Hint: rotate the glowing tile.';
+  playTone(660, 0, 0.1, 'sine', 0.1);
+  playTone(880, 0.08, 0.14, 'sine', 0.1);
+};
+
+function updateLevelBtns() {
+  [...levelBtnsEl.children].forEach((b,i) => {
+    b.classList.toggle('active', i === levelIdx);
+  });
+}
+
+let currentCfg = null;
+
+function loadLevel() {
+  currentCfg = levelConfig(levelIdx);
+  currentLevel = generateLevel(currentCfg.size, currentCfg.targetCount, currentCfg.nodeCount);
+  size = currentLevel.size;
+  cells = currentLevel.cells;
+  moves = 0;
+  wonThisLevel = false;
+  lostThisLevel = false;
+  score = levelScore(countPoweredTargets(computePowered()), moves, currentCfg);
+  moveCountEl.textContent = moves;
+  maxMovesCountEl.textContent = currentCfg.maxMoves;
+  scoreCountEl.textContent = score;
+  bestCountEl.textContent = bestScores[levelIdx] != null ? bestScores[levelIdx] : '—';
+  totalCountEl.textContent = totalScore();
+
+  updateLevelBtns();
+  buildGrid();
+  render();
+  statusEl.textContent = '';
+  statusEl.classList.remove('lose');
+}
+
+let wonThisLevel = false;
+let lostThisLevel = false;
+
+function buildGrid() {
+  gridEl.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
+  gridEl.style.width = Math.min(420, size*70) + 'px';
+  gridEl.innerHTML = '';
+  clearHint();
+  for (let r=0;r<size;r++) for (let c=0;c<size;c++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    cell.dataset.r = r;
+    cell.dataset.c = c;
+    cell.onclick = () => {
+      if (wonThisLevel || lostThisLevel) return;
+      clearHint();
+      const rr = parseInt(cell.dataset.r), cc = parseInt(cell.dataset.c);
+      const cd = cells[rr][cc];
+      if (cd.type === 'tile') {
+        cd.rot = (cd.rot + 1) % 4;
+        moves++;
+        moveCountEl.textContent = moves;
+        score = levelScore(countPoweredTargets(computePowered()), moves, currentCfg);
+        scoreCountEl.textContent = score;
+        playRotate();
+        render();
+        checkWin();
+      }
+    };
+    gridEl.appendChild(cell);
+  }
+}
+
+function getConns(r,c) {
+  const cd = cells[r][c];
+  if (cd.type === 'source' || cd.type === 'target') return [cd.dir];
+  return rotate(cd.shape, cd.rot);
+}
+
+function countPoweredTargets(powered) {
+  return currentLevel.targets.filter(t => powered.has(t.r+'_'+t.c)).length;
+}
+
+function computePowered() {
+  const powered = new Set();
+  const srcCell = currentLevel.cells.flat ? null : null;
+  let sr, sc;
+  outer:
+  for (let r=0;r<size;r++) for (let c=0;c<size;c++) {
+    if (cells[r][c].type === 'source') { sr=r; sc=c; break outer; }
+  }
+  powered.add(sr+'_'+sc);
+  const queue = [[sr, sc]];
+  while (queue.length) {
+    const [r,c] = queue.shift();
+    const conns = getConns(r,c);
+    conns.forEach(dir => {
+      const dr = dir==='N'?-1:dir==='S'?1:0;
+      const dc = dir==='E'?1:dir==='W'?-1:0;
+      const nr=r+dr, nc=c+dc;
+      if (nr<0||nc<0||nr>=size||nc>=size) return;
+      const key = nr+'_'+nc;
+      if (powered.has(key)) return;
+      const nconns = getConns(nr,nc);
+      if (nconns.includes(OPP[dir])) {
+        powered.add(key);
+        queue.push([nr,nc]);
+      }
+    });
+  }
+  return powered;
+}
+
+function render() {
+  const powered = computePowered();
+  for (const cellEl of gridEl.children) {
+    const r = parseInt(cellEl.dataset.r), c = parseInt(cellEl.dataset.c);
+    const cd = cells[r][c];
+    const isPowered = powered.has(r+'_'+c);
+    const conns = getConns(r,c);
+    let lineColor = cd.type==='source' ? SRC_COLOR
+                    : cd.type==='target' ? (isPowered?TGT_ON:TGT_COLOR)
+                    : (isPowered?WIRE_ON:WIRE_OFF);
+    let svg = `<svg viewBox="0 0 100 100">`;
+    conns.forEach(dir => {
+      const [x,y] = PT[dir];
+      svg += `<line x1="50" y1="50" x2="${x}" y2="${y}" stroke="${lineColor}" stroke-width="16" stroke-linecap="round"/>`;
+    });
+    const dotR = (cd.type==='source'||cd.type==='target') ? 16 : 8;
+    svg += `<circle cx="50" cy="50" r="${dotR}" fill="${lineColor}"/>`;
+    svg += `</svg>`;
+    cellEl.innerHTML = svg;
+  }
+}
+
+function checkWin() {
+  const powered = computePowered();
+  const allDone = currentLevel.targets.every(t => powered.has(t.r+'_'+t.c));
+  if (allDone) {
+    if (!wonThisLevel) {
+      wonThisLevel = true;
+      lostThisLevel = false;
+      playWin(currentLevel.targets.length);
+      const prevBest = bestScores[levelIdx];
+      if (prevBest == null || score > prevBest) {
+        bestScores[levelIdx] = score;
+        saveScores();
+      }
+      bestCountEl.textContent = bestScores[levelIdx];
+      totalCountEl.textContent = totalScore();
+    }
+    statusEl.classList.remove('lose');
+    statusEl.textContent = `Circuit closed in ${moves} moves for ${score} points! ${levelIdx < LEVEL_COUNT-1 ? 'Try the next level.' : "That's the final level."}`;
+  } else if (moves >= currentCfg.maxMoves) {
+    wonThisLevel = false;
+    if (!lostThisLevel) {
+      lostThisLevel = true;
+      playLose();
+    }
+    statusEl.classList.add('lose');
+    statusEl.textContent = `Out of moves! You used all ${currentCfg.maxMoves} without finishing. Hit "Reset level" to try again.`;
+  } else {
+    wonThisLevel = false;
+    lostThisLevel = false;
+    statusEl.classList.remove('lose');
+    statusEl.textContent = '';
+  }
+}
+
+loadLevel();
+</script>
+</body>
+</html>
